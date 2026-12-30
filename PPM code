@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Passport Size Photo Maker & Formatting Tool</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- jsPDF for PDF Exports -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="[suspicious link removed]">
+  <style>
+    .canvas-container {
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans">
+
+  <!-- Header -->
+  <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex items-center justify-between shadow-lg">
+    <div class="flex items-center space-x-3">
+      <div class="bg-blue-600 p-2 rounded-lg text-white">
+        <i class="fa-solid fa-id-card text-xl"></i>
+      </div>
+      <div>
+        <h1 class="text-xl font-bold text-white tracking-wide">Passport Photo Pro Studio</h1>
+        <p class="text-xs text-slate-400">Format, Resize & Print Studio Quality Passport Photos</p>
+      </div>
+    </div>
+    <div class="flex items-center space-x-3">
+      <label class="bg-blue-600 hover:bg-blue-500 text-white font-medium px-4 py-2 rounded-lg cursor-pointer transition flex items-center space-x-2 text-sm shadow">
+        <i class="fa-solid fa-upload"></i>
+        <span>Upload Photos</span>
+        <input type="file" id="imageInput" accept="image/*" multiple class="hidden">
+      </label>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- Left Sidebar: Photo List & Batch Quantity -->
+    <aside class="w-full lg:w-72 bg-slate-800/80 border-r border-slate-700 p-4 flex flex-col space-y-4">
+      <h2 class="text-sm font-semibold text-slate-300 uppercase tracking-wider flex justify-between items-center">
+        <span>Uploaded Photos</span>
+        <span id="photoCountBadge" class="bg-blue-900/60 text-blue-400 text-xs px-2 py-0.5 rounded-full border border-blue-700">0</span>
+      </h2>
+
+      <!-- Thumbnail List -->
+      <div id="thumbnailList" class="flex-1 overflow-y-auto space-y-3 pr-1 min-h-[140px] max-h-[300px] lg:max-h-none">
+        <div id="emptyPhotosState" class="text-center py-8 text-slate-500 text-xs border-2 border-dashed border-slate-700 rounded-xl p-4">
+          <i class="fa-regular fa-images text-3xl mb-2 text-slate-600"></i>
+          <p>No photos uploaded yet. Click "Upload Photos" to start.</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Canvas Area -->
+    <main class="flex-1 bg-slate-950 p-6 flex flex-col items-center justify-center relative overflow-auto canvas-container">
+      <!-- Toolbar Overlay -->
+      <div class="bg-slate-800/90 backdrop-blur border border-slate-700 rounded-xl px-4 py-2 mb-4 flex items-center space-x-4 shadow-xl z-10 text-xs">
+        <button id="toggleFaceGuide" class="hover:text-blue-400 transition flex items-center space-x-1 text-slate-300">
+          <i class="fa-solid fa-face-smile"></i>
+          <span>Toggle Face Overlay</span>
+        </button>
+        <span class="text-slate-600">|</span>
+        <button id="resetTransform" class="hover:text-amber-400 transition flex items-center space-x-1 text-slate-300">
+          <i class="fa-solid fa-rotate-left"></i>
+          <span>Reset Alignment</span>
+        </button>
+      </div>
+
+      <!-- Interactive Canvas -->
+      <div class="relative border-2 border-blue-500/40 rounded-lg shadow-2xl overflow-hidden bg-white">
+        <canvas id="photoCanvas" class="cursor-grab active:cursor-grabbing"></canvas>
+        <!-- Face Outline Overlay SVG -->
+        <div id="faceGuideOverlay" class="absolute inset-0 pointer-events-none flex items-center justify-center hidden">
+          <svg class="w-full h-full stroke-blue-500/60 fill-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <ellipse cx="50" cy="45" rx="22" ry="30" stroke-width="1.5" stroke-dasharray="3 3"/>
+            <line x1="50" y1="10" x2="50" y2="90" stroke-width="0.8" stroke-dasharray="2 2" />
+            <line x1="20" y1="45" x2="80" y2="45" stroke-width="0.8" stroke-dasharray="2 2" />
+          </svg>
+        </div>
+      </div>
+      <p class="text-xs text-slate-500 mt-3"><i class="fa-solid fa-hand-pointer mr-1"></i> Drag to reposition image within crop area</p>
+    </main>
+
+    <!-- Right Sidebar: Controls & Presets -->
+    <aside class="w-full lg:w-80 bg-slate-800/90 border-l border-slate-700 p-5 overflow-y-auto space-y-6">
+
+      <!-- Country Presets -->
+      <section>
+        <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Preset Dimensions</label>
+        <select id="presetSelect" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="india">India Passport (35 x 45 mm, 300 DPI)</option>
+          <option value="us">US Passport / Visa (2 x 2 inches, 300 DPI)</option>
+          <option value="uk">UK / Schengen Visa (35 x 45 mm, 300 DPI)</option>
+          <option value="canada">Canada Passport (50 x 70 mm, 300 DPI)</option>
+          <option value="custom">Custom Dimensions</option>
+        </select>
+      </section>
+
+      <!-- Custom Size Resizer -->
+      <section class="bg-slate-900/50 p-3 rounded-xl border border-slate-700/60 space-y-3">
+        <span class="text-xs font-medium text-slate-300">Custom Size Resizer</span>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <label class="text-slate-400">Width</label>
+            <input type="number" id="customWidth" value="35" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200">
+          </div>
+          <div>
+            <label class="text-slate-400">Height</label>
+            <input type="number" id="customHeight" value="45" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200">
+          </div>
+          <div>
+            <label class="text-slate-400">Unit</label>
+            <select id="customUnit" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200">
+              <option value="mm">mm</option>
+              <option value="cm">cm</option>
+              <option value="in">in</option>
+              <option value="px">px</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-slate-400">DPI</label>
+            <select id="customDpi" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200">
+              <option value="300">300 DPI</option>
+              <option value="600">600 DPI</option>
+              <option value="150">150 DPI</option>
+              <option value="72">72 DPI</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Adjustments & Background -->
+      <section class="space-y-3">
+        <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider">Photo Adjustments</label>
+        
+        <!-- Zoom -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1">
+            <span>Zoom</span><span id="zoomVal">100%</span>
+          </div>
+          <input type="range" id="zoomSlider" min="50" max="300" value="100" class="w-full accent-blue-500">
+        </div>
+
+        <!-- Rotate -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1">
+            <span>Rotation</span><span id="rotateVal">0°</span>
+          </div>
+          <input type="range" id="rotateSlider" min="-180" max="180" value="0" class="w-full accent-blue-500">
+        </div>
+
+        <!-- Brightness -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1">
+            <span>Brightness</span><span id="brightVal">100%</span>
+          </div>
+          <input type="range" id="brightSlider" min="50" max="150" value="100" class="w-full accent-blue-500">
+        </div>
+
+        <!-- Contrast -->
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1">
+            <span>Contrast</span><span id="contrastVal">100%</span>
+          </div>
+          <input type="range" id="contrastSlider" min="50" max="150" value="100" class="w-full accent-blue-500">
+        </div>
+
+        <!-- Background Color Fill -->
+        <div>
+          <label class="block text-xs text-slate-300 mb-2">Background Color</label>
+          <div class="flex items-center space-x-2">
+            <button data-color="#ffffff" class="bgColorBtn w-7 h-7 rounded-full bg-white border border-slate-400 focus:ring-2 focus:ring-blue-500"></button>
+            <button data-color="#a0c4ff" class="bgColorBtn w-7 h-7 rounded-full bg-[#a0c4ff] border border-slate-400 focus:ring-2 focus:ring-blue-500"></button>
+            <button data-color="#f4f4f6" class="bgColorBtn w-7 h-7 rounded-full bg-[#f4f4f6] border border-slate-400 focus:ring-2 focus:ring-blue-500"></button>
+            <input type="color" id="customBgColor" value="#ffffff" class="w-8 h-8 rounded border-none cursor-pointer bg-transparent">
+          </div>
+        </div>
+      </section>
+
+      <!-- Print Sheet Setup & Export -->
+      <section class="pt-4 border-t border-slate-700 space-y-3">
+        <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider">Print Paper Layout</label>
+        <select id="paperSizeSelect" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200">
+          <option value="a4">A4 Paper (210 x 297 mm)</option>
+          <option value="4x6">4 x 6 Inch Photo Paper</option>
+          <option value="letter">US Letter (8.5 x 11 in)</option>
+        </select>
+
+        <div class="grid grid-cols-2 gap-2 pt-2">
+          <button id="downloadSinglePng" class="bg-slate-700 hover:bg-slate-600 text-white py-2 px-3 rounded-lg text-xs font-medium transition flex items-center justify-center space-x-1">
+            <i class="fa-solid fa-file-image"></i>
+            <span>Single PNG</span>
+          </button>
+          <button id="downloadPrintPdf" class="bg-blue-600 hover:bg-blue-500 text-white py-2 px-3 rounded-lg text-xs font-medium transition flex items-center justify-center space-x-1 shadow-lg">
+            <i class="fa-solid fa-file-pdf"></i>
+            <span>Print PDF Sheet</span>
+          </button>
+        </div>
+      </section>
+
+    </aside>
+  </div>
+
+  <!-- Main JavaScript Logic -->
+  <script>
+    // State management
+    let photos = [];
+    let activePhotoId = null;
+    let isDragging = false;
+    let dragStart = { x: 0, y: 0 };
+
+    // DOM Elements
+    const canvas = document.getElementById('photoCanvas');
+    const ctx = canvas.getContext('2d');
+    const imageInput = document.getElementById('imageInput');
+    const thumbnailList = document.getElementById('thumbnailList');
+    const emptyPhotosState = document.getElementById('emptyPhotosState');
+    const photoCountBadge = document.getElementById('photoCountBadge');
+    
+    // Sliders
+    const zoomSlider = document.getElementById('zoomSlider');
+    const rotateSlider = document.getElementById('rotateSlider');
+    const brightSlider = document.getElementById('brightSlider');
+    const contrastSlider = document.getElementById('contrastSlider');
+    const zoomVal = document.getElementById('zoomVal');
+    const rotateVal = document.getElementById('rotateVal');
+    const brightVal = document.getElementById('brightVal');
+    const contrastVal = document.getElementById('contrastVal');
+    
+    // Dimension Controls
+    const presetSelect = document.getElementById('presetSelect');
+    const customWidth = document.getElementById('customWidth');
+    const customHeight = document.getElementById('customHeight');
+    const customUnit = document.getElementById('customUnit');
+    const customDpi = document.getElementById('customDpi');
+    const faceGuideOverlay = document.getElementById('faceGuideOverlay');
+
+    // Current dimensions in pixels
+    let targetWidthPx = 413; // 35mm @ 300DPI
+    let targetHeightPx = 531; // 45mm @ 300DPI
+    let bgColor = '#ffffff';
+
+    // File Upload Handler
+    imageInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files);
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const img = new Image();
+          img.onload = () => {
+            const newPhoto = {
+              id: Date.now() + Math.random(),
+              name: file.name,
+              img: img,
+              quantity: 8,
+              zoom: 100,
+              rotation: 0,
+              brightness: 100,
+              contrast: 100,
+              panX: 0,
+              panY: 0
+            };
+            photos.push(newPhoto);
+            if (!activePhotoId) activePhotoId = newPhoto.id;
+            renderThumbnails();
+            renderCanvas();
+          };
+          img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      imageInput.value = '';
+    });
+
+    // Render Thumbnails Sidebar
+    function renderThumbnails() {
+      photoCountBadge.innerText = photos.length;
+      if (photos.length === 0) {
+        emptyPhotosState.classList.remove('hidden');
+        thumbnailList.innerHTML = '';
+        thumbnailList.appendChild(emptyPhotosState);
+        return;
+      }
+      emptyPhotosState.classList.add('hidden');
+      thumbnailList.innerHTML = '';
+
+      photos.forEach((photo, idx) => {
+        const item = document.createElement('div');
+        item.className = `p-2 rounded-lg border flex items-center space-x-3 cursor-pointer transition ${
+          photo.id === activePhotoId ? 'bg-blue-950/60 border-blue-500' : 'bg-slate-900 border-slate-700/60 hover:border-slate-500'
+        }`;
+        
+        item.innerHTML = `
+          <img src="${photo.img.src}" class="w-12 h-14 object-cover rounded border border-slate-700">
+          <div class="flex-1 min-w-0">
+            <p class="text-xs font-medium text-slate-200 truncate">${photo.name}</p>
+            <div class="flex items-center space-x-2 mt-1">
+              <span class="text-[10px] text-slate-400">Copies:</span>
+              <input type="number" min="1" max="99" value="${photo.quantity}" 
+                class="qtyInput w-12 bg-slate-800 border border-slate-600 rounded px-1 py-0.5 text-xs text-white" 
+                data-id="${photo.id}">
+            </div>
+          </div>
+          <button class="deleteBtn text-slate-500 hover:text-red-400 p-1 text-xs" data-id="${photo.id}">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        `;
+
+        item.addEventListener('click', (e) => {
+          if (!e.target.classList.contains('qtyInput') && !e.target.closest('.deleteBtn')) {
+            activePhotoId = photo.id;
+            syncControlsWithActivePhoto();
+            renderThumbnails();
+            renderCanvas();
+          }
+        });
+
+        thumbnailList.appendChild(item);
+      });
+
+      // Bind quantity changes & delete buttons
+      document.querySelectorAll('.qtyInput').forEach(input => {
+        input.addEventListener('change', (e) => {
+          const id = parseFloat(e.target.dataset.id);
+          const p = photos.find(x => x.id === id);
+          if (p) p.quantity = parseInt(e.target.value) || 1;
+        });
+      });
+
+      document.querySelectorAll('.deleteBtn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const id = parseFloat(btn.dataset.id);
+          photos = photos.filter(x => x.id !== id);
+          if (activePhotoId === id) {
+            activePhotoId = photos.length > 0 ? photos[0].id : null;
+          }
+          renderThumbnails();
+          renderCanvas();
+        });
+      });
+    }
+
+    // Sync Sliders with Active Photo
+    function syncControlsWithActivePhoto() {
+      const p = getActivePhoto();
+      if (!p) return;
+      zoomSlider.value = p.zoom;
+      zoomVal.innerText = p.zoom + '%';
+      rotateSlider.value = p.rotation;
+      rotateVal.innerText = p.rotation + '°';
+      brightSlider.value = p.brightness;
+      brightVal.innerText = p.brightness + '%';
+      contrastSlider.value = p.contrast;
+      contrastVal.innerText = p.contrast + '%';
+    }
+
+    function getActivePhoto() {
+      return photos.find(p => p.id === activePhotoId);
+    }
+
+    // Compute Canvas Dimensions based on Presets / Inputs
+    function updateCanvasSize() {
+      const preset = presetSelect.value;
+      let w = 35, h = 45, unit = 'mm', dpi = 300;
+
+      if (preset === 'india') { w = 35; h = 45; unit = 'mm'; dpi = 300; }
+      else if (preset === 'us') { w = 2; h = 2; unit = 'in'; dpi = 300; }
+      else if (preset === 'uk') { w = 35; h = 45; unit = 'mm'; dpi = 300; }
+      else if (preset === 'canada') { w = 50; h = 70; unit = 'mm'; dpi = 300; }
+      else {
+        w = parseFloat(customWidth.value) || 35;
+        h = parseFloat(customHeight.value) || 45;
+        unit = customUnit.value;
+        dpi = parseInt(customDpi.value) || 300;
+      }
+
+      // Convert to pixels
+      let inchesW = w, inchesH = h;
+      if (unit === 'mm') { inchesW = w / 25.4; inchesH = h / 25.4; }
+      else if (unit === 'cm') { inchesW = w / 2.54; inchesH = h / 2.54; }
+      else if (unit === 'px') { inchesW = w / dpi; inchesH = h / dpi; }
+
+      targetWidthPx = Math.round(inchesW * dpi);
+      targetHeightPx = Math.round(inchesH * dpi);
+
+      canvas.width = targetWidthPx;
+      canvas.height = targetHeightPx;
+      renderCanvas();
+    }
+
+    // Render Canvas
+    function renderCanvas() {
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const p = getActivePhoto();
+      if (!p) return;
+
+      ctx.save();
+      
+      // Filter adjustments
+      ctx.filter = `brightness(${p.brightness}%) contrast(${p.contrast}%)`;
+
+      // Center transform
+      const centerX = canvas.width / 2 + p.panX;
+      const centerY = canvas.height / 2 + p.panY;
+
+      ctx.translate(centerX, centerY);
+      ctx.rotate((p.rotation * Math.PI) / 180);
+
+      const scale = (p.zoom / 100);
+      const drawW = p.img.width * scale;
+      const drawH = p.img.height * scale;
+
+      ctx.drawImage(p.img, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+    }
+
+    // Canvas Pan Interaction
+    canvas.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      dragStart = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      const p = getActivePhoto();
+      if (!p) return;
+      const dx = e.clientX - dragStart.x;
+      const dy = e.clientY - dragStart.y;
+      p.panX += dx;
+      p.panY += dy;
+      dragStart = { x: e.clientX, y: e.clientY };
+      renderCanvas();
+    });
+
+    window.addEventListener('mouseup', () => isDragging = false);
+
+    // Event Listeners for Sliders & Adjustments
+    zoomSlider.addEventListener('input', (e) => {
+      const p = getActivePhoto();
+      if (p) { p.zoom = parseInt(e.target.value); zoomVal.innerText = p.zoom + '%'; renderCanvas(); }
+    });
+
+    rotateSlider.addEventListener('input', (e) => {
+      const p = getActivePhoto();
+      if (p) { p.rotation = parseInt(e.target.value); rotateVal.innerText = p.rotation + '°'; renderCanvas(); }
+    });
+
+    brightSlider.addEventListener('input', (e) => {
+      const p = getActivePhoto();
+      if (p) { p.brightness = parseInt(e.target.value); brightVal.innerText = p.brightness + '%'; renderCanvas(); }
+    });
+
+    contrastSlider.addEventListener('input', (e) => {
+      const p = getActivePhoto();
+      if (p) { p.contrast = parseInt(e.target.value); contrastVal.innerText = p.contrast + '%'; renderCanvas(); }
+    });
+
+    presetSelect.addEventListener('change', updateCanvasSize);
+    customWidth.addEventListener('input', updateCanvasSize);
+    customHeight.addEventListener('input', updateCanvasSize);
+    customUnit.addEventListener('change', updateCanvasSize);
+    customDpi.addEventListener('change', updateCanvasSize);
+
+    document.querySelectorAll('.bgColorBtn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        bgColor = e.target.dataset.color;
+        renderCanvas();
+      });
+    });
+    document.getElementById('customBgColor').addEventListener('input', (e) => {
+      bgColor = e.target.value;
+      renderCanvas();
+    });
+
+    document.getElementById('toggleFaceGuide').addEventListener('click', () => {
+      faceGuideOverlay.classList.toggle('hidden');
+    });
+
+    document.getElementById('resetTransform').addEventListener('click', () => {
+      const p = getActivePhoto();
+      if (p) {
+        p.zoom = 100; p.rotation = 0; p.brightness = 100; p.contrast = 100; p.panX = 0; p.panY = 0;
+        syncControlsWithActivePhoto();
+        renderCanvas();
+      }
+    });
+
+    // Single PNG Download
+    document.getElementById('downloadSinglePng').addEventListener('click', () => {
+      if (!getActivePhoto()) return alert('Please upload a photo first!');
+      const link = document.createElement('a');
+      link.download = 'passport_photo.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    // Multi-copy PDF Sheet Generation
+    document.getElementById('downloadPrintPdf').addEventListener('click', () => {
+      if (photos.length === 0) return alert('Please upload at least one photo!');
+
+      const { jsPDF } = window.jspdf;
+      const paperSize = document.getElementById('paperSizeSelect').value;
+      
+      let pageWidth = 210, pageHeight = 297; // mm (A4)
+      if (paperSize === '4x6') { pageWidth = 101.6; pageHeight = 152.4; }
+      else if (paperSize === 'letter') { pageWidth = 215.9; pageHeight = 279.4; }
+
+      const pdf = new jsPDF({
+        orientation: pageWidth > pageHeight ? 'landscape' : 'portrait',
+        unit: 'mm',
+        format: [pageWidth, pageHeight]
+      });
+
+      const photoW = 35; // Standard 35mm print width
+      const photoH = 45; // Standard 45mm print height
+      const margin = 10;
+      const gap = 4;
+
+      let currentX = margin;
+      let currentY = margin;
+
+      photos.forEach(p => {
+        // Create offscreen canvas for each photo's custom edits
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = canvas.width;
+        tempCanvas.height = canvas.height;
+        const tempCtx = tempCanvas.getContext('2d');
+
+        tempCtx.fillStyle = bgColor;
+        tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+        tempCtx.save();
+        tempCtx.filter = `brightness(${p.brightness}%) contrast(${p.contrast}%)`;
+        const centerX = tempCanvas.width / 2 + p.panX;
+        const centerY = tempCanvas.height / 2 + p.panY;
+        tempCtx.translate(centerX, centerY);
+        tempCtx.rotate((p.rotation * Math.PI) / 180);
+        const scale = (p.zoom / 100);
+        tempCtx.drawImage(p.img, (-p.img.width * scale) / 2, (-p.img.height * scale) / 2, p.img.width * scale, p.img.height * scale);
+        tempCtx.restore();
+
+        const imgData = tempCanvas.toDataURL('image/jpeg', 0.95);
+
+        for (let i = 0; i < p.quantity; i++) {
+          if (currentX + photoW > pageWidth - margin) {
+            currentX = margin;
+            currentY += photoH + gap;
+          }
+          if (currentY + photoH > pageHeight - margin) {
+            pdf.addPage();
+            currentX = margin;
+            currentY = margin;
+          }
+
+          pdf.addImage(imgData, 'JPEG', currentX, currentY, photoW, photoH);
+          // Draw thin cutting guide border
+          pdf.setDrawColor(200, 200, 200);
+          pdf.rect(currentX, currentY, photoW, photoH);
+
+          currentX += photoW + gap;
+        }
+      });
+
+      pdf.save('passport_photos_print_sheet.pdf');
+    });
+
+    // Initialize Canvas
+    updateCanvasSize();
+  </script>
+</body>
+</html>
